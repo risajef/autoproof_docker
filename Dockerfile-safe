@@ -52,7 +52,8 @@ RUN bash -ec 'mkdir -p /browser/studio \
         /browser/studio/tools/boogie'
 # The .NET host cannot discover the system runtime in the browser's OCI mount.
 RUN dotnet publish /boogie/Source/BoogieDriver/BoogieDriver.csproj -c Release \
-    -r linux-x64 --self-contained true -o /browser/studio/tools/boogie \
+    -r linux-x64 --self-contained true -p:PublishReadyToRun=true \
+    -p:DebugType=None -p:DebugSymbols=false -o /browser/studio/tools/boogie \
     && mv /browser/studio/tools/boogie/BoogieDriver /browser/studio/tools/boogie/boogie
 RUN install -Ds /reif/research/EIFGENs/batch/F_code/ecb /browser-bin/apb \
     && install -Ds /usr/local/bin/z3 /browser-bin/z3
@@ -62,7 +63,7 @@ RUN cp -a /precomp /browser-precomp \
     && rm -rf /browser-precomp/EIFGENs/base-safe/W_code/C[0-9]* \
         /browser-precomp/EIFGENs/base-safe/W_code/E[0-9]*
 
-FROM mcr.microsoft.com/dotnet/runtime:6.0-jammy AS runtime-base
+FROM mcr.microsoft.com/dotnet/runtime-deps:6.0-jammy AS runtime-base
 ENV ISE_EIFFEL=/Eiffel_24.05 ISE_PLATFORM=linux-x86-64
 ENV PATH="${ISE_EIFFEL}/studio/spec/${ISE_PLATFORM}/bin:${PATH}"
 
@@ -87,7 +88,9 @@ COPY --from=browser-files /browser-precomp /precomp
 FROM runtime-base AS runtime
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends libgtk-3-dev \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && ln -s /usr/share/dotnet/dotnet /usr/bin/dotnet
+COPY --from=mcr.microsoft.com/dotnet/runtime:6.0-jammy /usr/share/dotnet /usr/share/dotnet
 COPY --from=build /reif/research/EIFGENs/batch/F_code/ecb /usr/local/bin/apb
 COPY --from=build /usr/local/bin/z3 /usr/local/bin/z3
 COPY --from=build /Eiffel_24.05 /Eiffel_24.05

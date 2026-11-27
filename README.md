@@ -20,4 +20,4 @@ docker build -f Dockerfile-safe --target browser -t autoproof:safe-browser .
 
 Use `/library/base/base.ecf` with the non-void-safe image and
 `/library/base/base-safe.ecf` with the void-safe image. The browser targets
-omit the IDE and sample projects and use an app-local .NET runtime for Boogie.
+omit the IDE and sample projects and use ReadyToRun Boogie with an app-local .NET runtime.
