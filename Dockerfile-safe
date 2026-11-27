@@ -50,11 +50,6 @@ RUN bash -ec 'mkdir -p /browser/studio \
     && rm -rf /browser/contrib/examples /browser/library/gobo/spec \
         /browser/studio/spec/"${ISE_PLATFORM}"/bin/{ec,ecb,ecdbgd,estudio} \
         /browser/studio/tools/boogie'
-# The .NET host cannot discover the system runtime in the browser's OCI mount.
-RUN dotnet publish /boogie/Source/BoogieDriver/BoogieDriver.csproj -c Release \
-    -r linux-x64 --self-contained true -p:PublishReadyToRun=true \
-    -p:DebugType=None -p:DebugSymbols=false -o /browser/studio/tools/boogie \
-    && mv /browser/studio/tools/boogie/BoogieDriver /browser/studio/tools/boogie/boogie
 RUN install -Ds /reif/research/EIFGENs/batch/F_code/ecb /browser-bin/apb \
     && install -Ds /usr/local/bin/z3 /browser-bin/z3
 # Keep the linked precompile and its metadata. The C generation directories
@@ -62,6 +57,24 @@ RUN install -Ds /reif/research/EIFGENs/batch/F_code/ecb /browser-bin/apb \
 RUN cp -a /precomp /browser-precomp \
     && rm -rf /browser-precomp/EIFGENs/base-safe/W_code/C[0-9]* \
         /browser-precomp/EIFGENs/base-safe/W_code/E[0-9]*
+
+FROM build AS browser-boogie
+# The .NET host cannot discover the system runtime in the browser's OCI mount.
+RUN dotnet publish /boogie/Source/BoogieDriver/BoogieDriver.csproj -c Release \
+    -r linux-x64 --self-contained true -p:PublishReadyToRun=true \
+    -p:DebugType=None -p:DebugSymbols=false -o /browser-boogie \
+    && mv /browser-boogie/BoogieDriver /browser-boogie/boogie
+
+FROM mcr.microsoft.com/dotnet/sdk:8.0-jammy AS browser-boogie-aot
+RUN apt-get update && apt-get install -y --no-install-recommends clang git zlib1g-dev \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /boogie
+COPY --from=build /boogie/ /boogie/
+COPY boogie-native.patch /tmp/boogie-native.patch
+# Load the bundled SMTLib prover statically under Native AOT.
+RUN git apply --ignore-space-change /tmp/boogie-native.patch \
+    && dotnet publish Source/BoogieDriver/BoogieDriver.csproj -c Release -r linux-x64 \
+        -p:PublishAot=true -p:InvariantGlobalization=true -o /out
 
 FROM mcr.microsoft.com/dotnet/runtime-deps:6.0-jammy AS runtime-base
 ENV ISE_EIFFEL=/Eiffel_24.05 ISE_PLATFORM=linux-x86-64
@@ -79,10 +92,16 @@ USER coderunner
 CMD ["/bin/sh"]
 
 # Smaller distribution for CodeForge's apb and C compilation workflow.
-FROM runtime-base AS browser
+FROM runtime-base AS browser-base
 COPY --from=browser-files /browser /Eiffel_24.05
 COPY --from=browser-files /browser-bin/ /usr/local/bin/
 COPY --from=browser-files /browser-precomp /precomp
+
+FROM browser-base AS browser
+COPY --from=browser-boogie /browser-boogie/ /Eiffel_24.05/studio/tools/boogie/
+
+FROM browser-base AS browser-aot
+COPY --from=browser-boogie-aot /out/BoogieDriver /Eiffel_24.05/studio/tools/boogie/boogie
 
 # Keep the complete EiffelStudio distribution in the default image.
 FROM runtime-base AS runtime

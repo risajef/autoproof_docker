@@ -16,8 +16,13 @@ docker build -f Dockerfile -t autoproof:local .
 docker build -f Dockerfile-safe -t autoproof:safe .
 docker build -f Dockerfile --target browser -t autoproof:browser .
 docker build -f Dockerfile-safe --target browser -t autoproof:safe-browser .
+docker build -f Dockerfile --target browser-aot -t autoproof:browser-aot .
+docker build -f Dockerfile-safe --target browser-aot -t autoproof:safe-browser-aot .
 ```
 
 Use `/library/base/base.ecf` with the non-void-safe image and
 `/library/base/base-safe.ecf` with the void-safe image. The browser targets
 omit the IDE and sample projects and use ReadyToRun Boogie with an app-local .NET runtime.
+
+The experimental `browser-aot` target uses Native AOT Boogie with its statically
+linked SMTLib prover and the Z3 binary from the image.
